@@ -1,0 +1,10 @@
+{
+  "new_tests_passed": 16,
+  "test_data": "synthetic; includes training, tuning, probability aggregation, tables, figures and model persistence",
+  "real_input_checks": "Saved previous fold boundaries, window IDs, game IDs, labels, result hashes matched. 4119 single-game values matched their saved numerators/denominators.",
+  "real_improvement_models_run": false,
+  "drive_input_hash_reverification": "performed by Colab at execution",
+  "fixed_source_files_unchanged": 27,
+  "notebook_code_cells_syntax_checked": 5,
+  "warnings": "Local sklearn/SciPy combination emits iprint OptimizeWarning; tests passed. Real data model convergence remains to be checked in Colab."
+}
