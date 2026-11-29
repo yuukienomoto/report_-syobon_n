@@ -1,0 +1,14 @@
+{
+  "synthetic_tests_passed": 13,
+  "notebook_code_cells_syntax_checked": 5,
+  "definitions_checked": 100,
+  "saved_ABCD_evaluations_recomputed": 22,
+  "frozen_files_unchanged": 27,
+  "actual_model_e_training": false,
+  "colab_execution": false,
+  "full_exploration_ranking": {
+    "width10_eligible": 60,
+    "width20_eligible": 60
+  },
+  "notes": "保存済み実データの記述順位と旧予測整合性のみ確認。モデルEの実データ性能はColab実行後。"
+}
