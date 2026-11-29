@@ -1,0 +1,7 @@
+width,fold,train_end,validation_end,train_n,validation_n,train_low,train_high,validation_low,validation_high,boundary_purged,id_overlap,hour_overlap,fit_possible,auc_possible
+10,1,2014-02-21 01:00:00,2017-08-03 22:00:00,100,94,100,0,56,38,1,0,0,False,True
+10,2,2017-08-03 22:00:00,2022-03-29 00:00:00,195,95,157,38,85,10,1,0,0,True,True
+10,3,2022-03-29 00:00:00,2024-06-30 21:00:00,290,93,242,48,81,12,1,0,0,True,True
+20,1,2014-02-21 01:00:00,2017-08-03 22:00:00,50,45,50,0,28,17,2,0,0,False,True
+20,2,2017-08-03 22:00:00,2022-03-29 00:00:00,96,47,79,17,42,5,2,0,0,True,True
+20,3,2022-03-29 00:00:00,2024-06-30 21:00:00,144,45,122,22,39,6,1,0,0,True,True

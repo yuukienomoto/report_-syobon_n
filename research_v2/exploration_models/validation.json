@@ -1,0 +1,8 @@
+{
+  "new_tests_passed": 22,
+  "test_data": "synthetic",
+  "actual_data_checked": "saved A6 counters/windows and fold class counts only",
+  "actual_model_training_executed": false,
+  "frozen_files_unchanged": 27,
+  "r5_drive_verified_locally": false
+}
