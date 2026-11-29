@@ -1,0 +1,13 @@
+{
+  "games": [
+    "2012062304gm-0029-0000-dff1fa7e",
+    "2024062620gm-00a9-0000-4eb98c09",
+    "2014061300gm-00a9-0000-95909518",
+    "2021050905gm-00a9-0000-6aeb09b8"
+  ],
+  "excluded_nonexploration_games": 2,
+  "checks": 4712,
+  "mismatch": 0,
+  "unverified": 0,
+  "review_cards": 37
+}

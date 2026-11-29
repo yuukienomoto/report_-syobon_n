@@ -1,0 +1,14 @@
+{
+  "new_tests": 17,
+  "existing_addition_tests": 13,
+  "existing_fixed_tests": 252,
+  "all_passed": true,
+  "fixed_source_files_unchanged": 27,
+  "notebook_syntax_checked": true,
+  "colab_not_executed": true,
+  "input_hashes": {
+    "20261129T025215Z_f075b39b-20261129T025504Z-1-001.zip": "c62cb1d604e4020f97d6782f483ed9c5d7f4a49756d26c3b6dec6cc98c35d818",
+    "20261129T023210Z_de1f4d78-20261129T023342Z-1-001.zip": "fc924653fd6f204a8f9996f9d29badf926ca0fa197a7aba164bf4a65517cb9fa",
+    "traces-20261126T044910Z-1-001.zip": "63d07e2d22a3e64b86a7eb2f11322ae610e9ebaee861fa4b51607ecdb2525473"
+  }
+}
