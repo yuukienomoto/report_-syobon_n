@@ -1,0 +1,23 @@
+{
+  "date": "2026-11-30",
+  "extension_tests": 53,
+  "regression_tests": 252,
+  "regression_frozen_files": 27,
+  "synthetic_end_to_end": true,
+  "notebook_code_cells": 7,
+  "real_exploration_xml_tested": false,
+  "full_extraction_run": false,
+  "model_training": false,
+  "final_evaluation_used": false,
+  "notes": "実牌譜の非ゼロ機会はColab X4で独立照合。研究結果の捏造なし。",
+  "source_hashes": {
+    "analysis_ext.py": "318a4f7da60febb9b62a68f67595311ad6f1d81262b1aa67639af06a8aecd53a",
+    "audit_ext.py": "58429f4b11b0a51359ed679d8ec487400c735f53e3159847924a0af5f678c524",
+    "definitions_ext.py": "013f9fa1b091378ea57ad278d48406f11f9826a6da07217387d249306b214a67",
+    "extract_ext.py": "517bb510acd8873e18644ebfef0c5806cc732c09e2f460370fd0ebf8d4b4507d",
+    "measure_ext.py": "e468a26435b6a97235240a486d727a4c5bd0fdc54a122806353ab14a2683cdb7",
+    "pipeline_ext.py": "5327495b67e3422f2de0adc44642f43ed7c1c253fbaec63e3d79a0953a925d7c",
+    "plots_ext.py": "d02c999ae088ee78e0da9dc9ddc0bbe41a73e7d174a282f2b2f4423d7e8577fb",
+    "test_extensions.py": "8242ca38ce1b0e8b9414428050a66f73043b5f55473cc721948c9b613ff01483"
+  }
+}
