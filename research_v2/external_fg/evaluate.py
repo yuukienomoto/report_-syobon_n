@@ -28,23 +28,23 @@ def inputs(folder):
     return files
 
 
-def archives(folder, work):
-    indexed = work / "public"
-    indexed.mkdir(parents=True, exist_ok=True)
+def archives(folder, work, indexed):
+    """Use a local temporary directory for links even if ZIPs/cache live on Drive."""
     for n in range(1, 33):
-        dest = indexed / f"n{n}.zip"
         for name in (f"n{n}.zip", f"mjlog_pf4-20_n{n}.zip"):
             local = (folder / name).resolve()
-            if local.is_file() and dest.resolve() != local:
-                # Keep this run's index linked to the explicitly supplied archive.
-                if dest.exists() or dest.is_symlink():
-                    raise ValueError(f"Archive conflict in work directory: n{n}")
-                dest.symlink_to(local)
+            if local.is_file():
+                (indexed / f"n{n}.zip").symlink_to(local)
                 break
-    target = indexed / f"n{TARGET}.zip"
+    target_name = f"n{TARGET}.zip"
+    if (indexed / target_name).exists():
+        return
+    downloads = work / "public"
+    downloads.mkdir(parents=True, exist_ok=True)
+    target = downloads / target_name
     if not target.exists():
         url = f"https://cdn.tenhou.net/0/log/mjlog_pf4-20_n{TARGET}.zip"
-        with tempfile.NamedTemporaryFile(dir=indexed, delete=False) as tmp:
+        with tempfile.NamedTemporaryFile(dir=downloads, delete=False) as tmp:
             tmp_path = Path(tmp.name)
         try:
             subprocess.run(["curl", "-fsSL", "--retry", "2", "--max-time", "180",
@@ -54,15 +54,18 @@ def archives(folder, work):
             tmp_path.replace(target)
         finally:
             tmp_path.unlink(missing_ok=True)
-    return indexed
+    (indexed / target_name).symlink_to(target.resolve())
 
 
 def run(args):
     files = inputs(args.inputs)
     models, training_ids = train(files)
     print("Historical selection and probabilities verified for both folds (6 models).", flush=True)
-    public = archives(args.archives, args.work)
-    windows, audit, archive = prepare(files["prior"], public, training_ids)
+    with tempfile.TemporaryDirectory(prefix="fg-public-") as tmp:
+        indexed = Path(tmp)
+        archives(args.archives, args.work, indexed)
+        windows, audit, archive = prepare(files["prior"], indexed, training_ids)
+        archive = archive.resolve()
     print(json.dumps(audit, ensure_ascii=False, indent=2), flush=True)
     if not windows:
         return dict(audit=audit, models=[])

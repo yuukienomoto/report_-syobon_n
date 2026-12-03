@@ -57,15 +57,17 @@ def archive_index(z):
 
 
 def ranged(url, span, expected_size):
-    with tempfile.NamedTemporaryFile() as tmp:
+    with tempfile.NamedTemporaryFile() as tmp, tempfile.NamedTemporaryFile() as headers:
         r = subprocess.run(["curl", "-fsSL", "--retry", "2", "--max-time", "90",
                             "--range", span, "--max-filesize", str(expected_size),
-                            "--output", tmp.name, "--write-out", "%{http_code} %header{content-range}",
+                            "--output", tmp.name, "--dump-header", headers.name, "--write-out", "%{http_code}",
                             url], check=True, capture_output=True, text=True)
         data = Path(tmp.name).read_bytes()
-    m = re.fullmatch(r"206 bytes (\d+)-(\d+)/(\d+)", r.stdout.strip())
-    require(m is not None and len(data) == expected_size, "Incomplete HTTP range or missing Content-Range")
-    return data, tuple(map(int, m.groups()))
+        spans = re.findall(r"(?im)^content-range: *bytes (\d+)-(\d+)/(\d+) *$",
+                           Path(headers.name).read_text(encoding="latin1"))
+    require(r.stdout.strip() == "206" and spans and len(data) == expected_size,
+            "Incomplete HTTP range or missing Content-Range")
+    return data, tuple(map(int, spans[-1]))
 
 
 def remote_index(url):
