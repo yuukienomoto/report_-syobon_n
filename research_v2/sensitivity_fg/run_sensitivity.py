@@ -39,6 +39,22 @@ def matrices(n,paths,tables,ledgers,saved,cols,work,workers,input_sig):
     return values
 
 
+def composition(tables,ledgers):
+    rows=[]
+    for (n,condition),table in tables.items():
+        source=ledgers[n].set_index("game_id")
+        for label,group in table.groupby("label"):
+            ranks=[source.loc[list(ids),"dan"].eq(17).sum() for ids in group.ids]
+            games=source.loc[[i for ids in group.ids for i in ids]]
+            for go,subset in games.groupby("go"):
+                rows.append(dict(n=n,condition=condition,label=label,go=go,contributing_games=len(subset),
+                                 rank_eight_games=int(subset.dan.eq(17).sum()),first=subset.hour.min(),
+                                 last=subset.hour.max(),group_windows=len(group),
+                                 pure_eight_windows=sum(v==10 for v in ranks),
+                                 mixed_eight_windows=sum(0<v<10 for v in ranks)))
+    return pd.DataFrame(rows)
+
+
 def main():
     ap=argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--inputs",type=Path,required=True)
@@ -54,6 +70,7 @@ def main():
     files=inputs(args.inputs)
     paths,tables,ledgers,pop=prepare(files,args.archives,work)
     write_csv(pop,work/"population.csv")
+    write_csv(composition(tables,ledgers),work/"composition.csv")
     print(pop.to_string(index=False),flush=True)
     saved,cols,base,kinds=historical(files)
     input_sig=digest({k:checksum(p) for k,p in files.items()})
