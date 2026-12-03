@@ -8,7 +8,7 @@
 | eight_low | 八段以下（17以下） | 九段以上（18以上） |
 | eight_high | 七段以下（16以下） | 八段以上（17以上） |
 
-**対象と境界**　モデルAの[八段感度分析](https://github.com/yuukienomoto/report_-syobon_n/blob/cfcc35be5c24af7d783646a869d88f22848d716e/research_v2/rank_threshold_sensitivity/rank_threshold_sensitivity.ipynb)を踏まえ、[外部評価で固定した F100・F118・G2 top10](https://github.com/yuukienomoto/report_-syobon_n/tree/616e7c8054e18da25996180f0d56930b850cc035/research_v2/external_fg)を使う。しょぼんｎだけで学習し、探索末尾は2024年7月1日02時とする。公開ZIPの目録を時刻順に並べ、先頭1,500対局の境界までと探索末尾より後は、しょぼんｎの対局本文を一切展開しない。元の探索登録と同様、ウルトラ立直の有効配布エントリとの共通IDを除外する。内部では従来の卓種構成を維持する。
+**対象と境界**　モデルAの[八段感度分析](https://github.com/yuukienomoto/report_-syobon_n/blob/cfcc35be5c24af7d783646a869d88f22848d716e/research_v2/rank_threshold_sensitivity/rank_threshold_sensitivity.ipynb)を踏まえ、[外部評価で固定した F100・F118・G2 top10](https://github.com/yuukienomoto/report_-syobon_n/tree/616e7c8054e18da25996180f0d56930b850cc035/research_v2/external_fg)を主比較に使う。補助比較は既存E top10（重みなし）。Eは基礎100列を学習側全体で順位付けし、保存済みのEブースター、採用列、検証予測と照合する。しょぼんｎだけで学習し、探索末尾は2024年7月1日02時とする。公開ZIPの目録を時刻順に並べ、先頭1,500対局の境界までと探索末尾より後は、しょぼんｎの対局本文を一切展開しない。元の探索登録と同様、ウルトラ立直の有効配布エントリとの共通IDを除外する。内部では従来の卓種構成を維持する。
 
 **外部の選定**　四人打ち天鳳位のあまあん（n27）と☆孫燕姿☆（n28）を、先行17人との照合と、GO=169で両群が残ることに基づき評価前に固定した。あまあんは前回と同じ対象であり、今回は探索的な再分析である。両人とも鳳凰卓四人打ち東南・喰あり赤ありに限定する。32公開ZIPに重複掲載された対局は外部から除き、しょぼんｎと両外部プレイヤーの窓の間に同一IDがないことを検査する。[天鳳公式一覧](https://cdn.tenhou.net/ranking.html)
 
