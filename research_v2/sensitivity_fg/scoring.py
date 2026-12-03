@@ -1,5 +1,7 @@
 """Fit on the historical training side and score fixed external rosters."""
 import json
+import hashlib
+from pathlib import Path
 from zipfile import ZipFile
 
 import numpy as np
@@ -72,7 +74,53 @@ def verify_ref(ref,fold,model,x,p):
             "Historical baseline probabilities changed")
 
 
-def evaluate(files,tables,values,base,cols,kinds,work,write_csv):
+def predict_windows(booster, design):
+    # A complete schema may have no opportunities in any selected feature.
+    # The pinned LightGBM uses native missing branches, including for such rows.
+    require(design.columns.tolist()==booster.feature_name() and not np.isinf(design.to_numpy()).any(),
+            "Invalid model input schema or infinite value")
+    p=booster.predict(design,num_threads=1,validate_features=True)
+    require(np.isfinite(p).all() and ((p>=0)&(p<=1)).all(),"Invalid probabilities")
+    return p
+
+
+OUTPUTS=("metrics","fitted_columns","dates","private_predictions")
+
+
+def scoring_key(input_sig):
+    import replay
+    from replay import digest
+    parent=Path(__file__).resolve().parent
+    return digest([input_sig,replay.signature(),*(hashlib.sha256((parent/name).read_bytes()).hexdigest()
+                   for name in ("features.py","population.py","scoring.py","run_sensitivity.py"))])
+
+
+def save_fold(folder,frames,write_csv):
+    folder.mkdir(parents=True,exist_ok=True)
+    hashes={}
+    for name,frame in zip(OUTPUTS,frames):
+        path=folder/(name+".csv")
+        write_csv(frame,path)
+        hashes[name]=hashlib.sha256(path.read_bytes()).hexdigest()
+    tmp=folder/"complete.tmp"
+    tmp.write_text(json.dumps(hashes))
+    tmp.replace(folder/"complete.json")
+
+
+def load_fold(folder):
+    marker=folder/"complete.json"
+    if not marker.is_file():
+        return None
+    hashes=json.loads(marker.read_text())
+    frames=[]
+    for name in OUTPUTS:
+        path=folder/(name+".csv")
+        require(hashlib.sha256(path.read_bytes()).hexdigest()==hashes[name],"Fold checkpoint mismatch")
+        frames.append(pd.read_csv(path,float_precision="round_trip"))
+    return frames
+
+
+def evaluate(files,tables,values,base,cols,kinds,work,write_csv,input_sig):
     ref_models,_=train(files)  # also verifies reference selections and historical probabilities
     ref={(f,m):b for f,m,b in ref_models}
     with ZipFile(files["model_e"]) as z:
@@ -88,9 +136,17 @@ def evaluate(files,tables,values,base,cols,kinds,work,write_csv):
         boundaries=csv(z,"fold_audit.csv").query("width==10").sort_values("fold")
         prior_members=csv(z,"fold_membership.csv").query("width==10")
     require(boundaries.fold.tolist()==[1,2,3],"Missing original boundaries")
-    rows,features,dates,probs=[],[],[],[]
+    all_folds=[]
+    checkpoint=work/"fold_cache"/scoring_key(input_sig)
     for foldrow in boundaries.itertuples():
         fold=foldrow.fold
+        folder=checkpoint/str(fold)
+        frames=load_fold(folder)
+        if frames is not None:
+            print(f"Restored scored fold {fold}",flush=True)
+            all_folds.append(frames)
+            continue
+        rows,features,dates,probs=[],[],[],[]
         cut,end=pd.Timestamp(foldrow.train_end),pd.Timestamp(foldrow.validation_end)
         sets={n:{} for n in PLAYERS}
         for c in CONDS:
@@ -124,9 +180,7 @@ def evaluate(files,tables,values,base,cols,kinds,work,write_csv):
                     y=meta.label.to_numpy()
                     p=None
                     if booster is not None and len(y):
-                        require(design.notna().any(axis=1).all(),"All model inputs missing for a window")
-                        p=booster.predict(design,num_threads=1,validate_features=True)
-                        require(np.isfinite(p).all() and ((p>=0)&(p<=1)).all(),"Invalid probabilities")
+                        p=predict_windows(booster,design)
                     if c=="baseline":
                         verify_ref(ref,fold,name,design,p)
                         if n==30 and name==EXTRA and p is not None:
@@ -141,7 +195,9 @@ def evaluate(files,tables,values,base,cols,kinds,work,write_csv):
                                      for ids,label,prob in zip(meta.ids,y,p))
                     for scope,mask in scopes[n][c].items():
                         ctx=dict(n=n,player=PLAYERS[n],condition=c,fold=fold,model=name,scope=scope)
-                        rows.append(dict(ctx,**score(y[mask],None if p is None else p[mask],reason)))
+                        rows.append(dict(ctx,all_selected_missing=(int(design.loc[mask].isna().all(axis=1).sum())
+                                                                   if used else None),
+                                         **score(y[mask],None if p is None else p[mask],reason)))
                         if name==NAMES[0]:
                             for group in [0,1]:
                                 g=meta[mask & (y==group)]
@@ -150,11 +206,13 @@ def evaluate(files,tables,values,base,cols,kinds,work,write_csv):
                                                   start=g.start.min(),end=g.end.max(),
                                                   within_train_dates=int(g.end.le(cut).sum()),
                                                   straddles_train_end=int((g.start.le(cut)&g.end.gt(cut)).sum())))
-            write_csv(pd.DataFrame(rows),work/"metrics.csv")
-            write_csv(pd.DataFrame(features),work/"fitted_columns.csv")
-            write_csv(pd.DataFrame(dates),work/"dates.csv")
-            write_csv(pd.DataFrame(probs),work/"private_predictions.csv")
             print(f"Scored fold {fold}, {c}",flush=True)
-    main=pd.DataFrame(rows).query("fold==3 and scope=='all'")
+        frames=list(map(pd.DataFrame,(rows,features,dates,probs)))
+        save_fold(folder,frames,write_csv)
+        all_folds.append(frames)
+    combined=[pd.concat(parts,ignore_index=True) for parts in zip(*all_folds)]
+    for name,frame in zip(OUTPUTS,combined):
+        write_csv(frame,work/(name+".csv"))
+    main=combined[0].query("fold==3 and scope=='all'")
     print(main[["player","condition","model","low","high","roc_auc","pr_auc_ap","balanced_accuracy","recall_high"]]
           .to_string(index=False),flush=True)

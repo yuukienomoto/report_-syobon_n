@@ -20,7 +20,7 @@
 
 1. [前回と同じ6 ZIPの配置表](../external_fg/README.md)に従い、展開せずにDriveの `MyDrive/卒論/FG外部評価/inputs` に置く。前回の外部予測ファイルは入力に使わない。
 2. ノートブックを上から実行する。公開ZIPは自動取得する。すでに手元にある公開ZIPは同じ親の `public/` に天鳳の公式ファイル名または `n番号.zip` の形で置ける。既定の非公開作業先は `MyDrive/卒論/八段感度分析/work`。再開時は同じ場所を指定する。
-3. `population.csv` は条件別群別の適格対局数・窓数、`metrics.csv` は全評価行、`composition.csv` は卓種別の対局数と群別の八段のみ・混合窓数、`dates.csv` は群別の期間・対局数・学習末尾との位置関係、`fitted_columns.csv` は学習件数・使用列・スキップ理由を含む。個別の検算用予測・対局キャッシュは私有の作業先にだけ保存する。個々の抽出結果と対象別行列を再利用できる。
+3. `population.csv` は条件別群別の適格対局数・窓数、`metrics.csv` は全評価行、`composition.csv` は卓種別の対局数と群別の八段のみ・混合窓数、`dates.csv` は群別の期間・対局数・学習末尾との位置関係、`fitted_columns.csv` は学習件数・使用列・スキップ理由を含む。個別の検算用予測・対局キャッシュは私有の作業先にだけ保存する。各指標行の `all_selected_missing` は、選択列がすべて欠損だった評価窓数。列と計数の存在を検査した後、元のLightGBMの欠損分岐を適用する。個々の抽出結果、対象別行列、完了済みFoldの指標・予測を再利用できる。Foldの再開時には入力・コードの署名と各CSVのチェックサムを検査する。composition.csvの群別窓数は同じ群の卓種ごとに繰り返されるため、卓種間で合計しない。
 
 端末でもPython 3.12、LightGBM 4.6.0、NumPy 2.2.6、pandas 2.2.3、scikit-learn 1.6.1を使い、リポジトリ直下で実行できる。
 
@@ -29,4 +29,3 @@ python -m unittest discover -s research_v2/sensitivity_fg -p test_sensitivity.py
 python research_v2/sensitivity_fg/run_sensitivity.py \
   --inputs /private/inputs --archives /private/public --work /private/work --workers 2
 ```
-

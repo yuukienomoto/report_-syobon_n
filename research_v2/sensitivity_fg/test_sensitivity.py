@@ -8,7 +8,7 @@ from zipfile import ZipFile
 import numpy as np
 import pandas as pd
 from population import CONDS, END, ledger, windows
-from scoring import masks, score
+from scoring import masks, score, predict_windows, load_fold, save_fold
 from features import aggregate
 from replay import BASE, FEATURES, IDS
 from extract_ext import new_counter
@@ -28,6 +28,29 @@ class SensitivityTest(unittest.TestCase):
             self.assertFalse(any("35" in ids for ids in w.ids))
         w,_=windows(d,cut,{"12"},27,"eight_high")
         self.assertFalse(any("12" in ids for ids in w.ids))
+
+    def test_native_missing_for_all_selected_columns(self):
+        from lightgbm import LGBMClassifier
+        from models import PARAMS
+        x=pd.DataFrame({"test_feature":np.r_[np.zeros(30),np.ones(30),np.nan]})
+        b=LGBMClassifier(**PARAMS).fit(x,[0]*30+[1]*31).booster_
+        row=pd.DataFrame({"test_feature":[np.nan]})
+        np.testing.assert_array_equal(predict_windows(b,row),b.predict(row,num_threads=1))
+        with self.assertRaises(ValueError):
+            predict_windows(b,row.rename(columns={"test_feature":"wrong"}))
+
+    def test_fold_checkpoint_corruption_is_detected(self):
+        from run_sensitivity import write_csv
+        with tempfile.TemporaryDirectory() as tmp:
+            folder=Path(tmp)
+            frames=[pd.DataFrame({"n":[1]}) for _ in range(4)]
+            self.assertIsNone(load_fold(folder))
+            save_fold(folder,frames,write_csv)
+            for stored,expected in zip(load_fold(folder),frames):
+                pd.testing.assert_frame_equal(stored,expected)
+            (folder/"metrics.csv").write_text("n\n2\n")
+            with self.assertRaises(ValueError):
+                load_fold(folder)
 
     def test_same_ids_and_labels_required(self):
         def frame(*rows):return pd.DataFrame(rows,columns=["ids","label"])

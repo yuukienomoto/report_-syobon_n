@@ -77,7 +77,7 @@ def main():
     values={n:matrices(n,paths,tables,ledgers,saved,cols,work,args.workers,input_sig) for n in PLAYERS}
     if not args.prepare_only:
         from scoring import evaluate
-        evaluate(files,tables,values,base,cols,kinds,work,write_csv)
+        evaluate(files,tables,values,base,cols,kinds,work,write_csv,input_sig)
 
 
 if __name__=="__main__":
