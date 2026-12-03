@@ -1,0 +1,138 @@
+"""Fit on the historical training side and score fixed external rosters."""
+import json
+from zipfile import ZipFile
+
+import numpy as np
+import pandas as pd
+from lightgbm import LGBMClassifier
+from population import CONDS, PLAYERS, csv, require
+from models import PARAMS, metrics
+from selection_fg import choose_g, select_statistics, usable_columns
+from training import NAMES, train
+
+
+def keys(meta):
+    return [(frozenset(r.ids),int(r.label)) for r in meta.itertuples()]
+
+
+def masks(subsets):
+    kk={c:keys(subsets[c]) for c in CONDS}
+    sets={c:set(v) for c,v in kk.items()}
+    common=set.intersection(*sets.values())
+    out={}
+    for c in CONDS:
+        scopes={"all":np.ones(len(kk[c]),dtype=bool),
+                "common_three":np.array([k in common for k in kk[c]],dtype=bool)}
+        for alt in CONDS[1:]:
+            if c in ("baseline",alt):
+                pair=sets["baseline"] & sets[alt]
+                scopes["common_base_"+alt]=np.array([k in pair for k in kk[c]],dtype=bool)
+        out[c]=scopes
+    return out
+
+
+def score(y,p,reason):
+    row=dict(low=int((y==0).sum()),high=int((y==1).sum()),roc_auc=np.nan,pr_auc_ap=np.nan,
+             balanced_accuracy=np.nan,recall_high=np.nan,tn=None,fp=None,fn=None,tp=None)
+    if reason or len(y)==0 or len(np.unique(y))<2:
+        return dict(row,status=reason or ("empty" if not len(y) else "single evaluation class"))
+    sc=metrics(y,p)
+    return dict({k:sc[k] for k in row},status="ok")
+
+
+def fit_fold(tr,x,den,base,cols,kinds):
+    if tr.label.nunique()!=2:
+        return {name:(None,[],"single training class") for name in NAMES}
+    stats,*_=select_statistics(tr,x,den,kinds)
+    result={}
+    for name,candidates in zip(NAMES,(base,cols,choose_g(stats,"G2",10))):
+        used,_=usable_columns(x,candidates)
+        if used:
+            model=LGBMClassifier(**PARAMS,class_weight=None).fit(x[used],tr.label).booster_
+            result[name]=model,used,""
+        else:
+            result[name]=None,[],"no eligible training features"
+    return result
+
+
+def verify_ref(ref,fold,model,x,p):
+    old=ref.get((fold,model))
+    if old is None:
+        require(p is None and fold==1,"Unexpected baseline model")
+        return
+    require(p is not None and old.feature_name()==x.columns.tolist(),"Baseline features changed")
+    require(np.allclose(p,old.predict(x,num_threads=1),rtol=0,atol=1e-12),
+            "Historical baseline probabilities changed")
+
+
+def evaluate(files,tables,values,base,cols,kinds,work,write_csv):
+    ref_models,_=train(files)  # also verifies reference selections and historical probabilities
+    ref={(f,m):b for f,m,b in ref_models}
+    with ZipFile(files["folds"]) as z:
+        boundaries=csv(z,"fold_audit.csv").query("width==10").sort_values("fold")
+        prior_members=csv(z,"fold_membership.csv").query("width==10")
+    require(boundaries.fold.tolist()==[1,2,3],"Missing original boundaries")
+    rows,features,dates,probs=[],[],[],[]
+    for foldrow in boundaries.itertuples():
+        fold=foldrow.fold
+        cut,end=pd.Timestamp(foldrow.train_end),pd.Timestamp(foldrow.validation_end)
+        sets={n:{} for n in PLAYERS}
+        for c in CONDS:
+            trainmeta=tables[30,c]
+            sets[30][c]=trainmeta[trainmeta.start.gt(cut)&trainmeta.end.le(end)]
+            for n in [27,28]:
+                sets[n][c]=tables[n,c]
+        scopes={n:masks(ss) for n,ss in sets.items()}
+        for c in CONDS:
+            m=tables[30,c]
+            tr=m[m.end.le(cut)]
+            va=sets[30][c]
+            require(not set(i for ids in tr.ids for i in ids).intersection(i for ids in va.ids for i in ids),
+                    "Source IDs cross validation boundary")
+            if c=="baseline":
+                for role,sub in [("train",tr),("validation",va)]:
+                    old=prior_members[(prior_members.fold==fold)&(prior_members.role==role)]
+                    require({(tuple(json.loads(r.ids)),r.label) for r in old.itertuples()}==
+                            set(zip(sub.ids,sub.label)), "Historical fold membership mismatch")
+            x,den=values[30][c]
+            train_x=x.loc[tr.index].reset_index(drop=True)
+            models=fit_fold(tr.reset_index(drop=True),train_x,den.loc[tr.index].reset_index(drop=True),base,cols,kinds)
+            for name,(booster,used,reason) in models.items():
+                features.append(dict(fold=fold,condition=c,model=name,used=len(used),
+                                     columns=json.dumps(used),status=reason or "ok",
+                                     train_low=int(tr.label.eq(0).sum()),train_high=int(tr.label.eq(1).sum()),
+                                     train_end=str(cut),validation_end=str(end)))
+                for n in PLAYERS:
+                    meta=sets[n][c]
+                    design=values[n][c][0].loc[meta.index,used]
+                    y=meta.label.to_numpy()
+                    p=None
+                    if booster is not None and len(y):
+                        require(design.notna().any(axis=1).all(),"All model inputs missing for a window")
+                        p=booster.predict(design,num_threads=1,validate_features=True)
+                        require(np.isfinite(p).all() and ((p>=0)&(p<=1)).all(),"Invalid probabilities")
+                    if c=="baseline":
+                        verify_ref(ref,fold,name,design,p)
+                    if p is not None:
+                        probs.extend(dict(n=n,condition=c,fold=fold,model=name,ids=json.dumps(ids),
+                                          label=int(label),probability=float(prob))
+                                     for ids,label,prob in zip(meta.ids,y,p))
+                    for scope,mask in scopes[n][c].items():
+                        ctx=dict(n=n,player=PLAYERS[n],condition=c,fold=fold,model=name,scope=scope)
+                        rows.append(dict(ctx,**score(y[mask],None if p is None else p[mask],reason)))
+                        if name==NAMES[0]:
+                            for group in [0,1]:
+                                g=meta[mask & (y==group)]
+                                dates.append(dict(n=n,condition=c,fold=fold,scope=scope,label=group,
+                                                  windows=len(g),contributing_games=10*len(g),
+                                                  start=g.start.min(),end=g.end.max(),
+                                                  within_train_dates=int(g.end.le(cut).sum()),
+                                                  straddles_train_end=int((g.start.le(cut)&g.end.gt(cut)).sum())))
+            write_csv(pd.DataFrame(rows),work/"metrics.csv")
+            write_csv(pd.DataFrame(features),work/"fitted_columns.csv")
+            write_csv(pd.DataFrame(dates),work/"dates.csv")
+            write_csv(pd.DataFrame(probs),work/"private_predictions.csv")
+            print(f"Scored fold {fold}, {c}",flush=True)
+    main=pd.DataFrame(rows).query("fold==3 and scope=='all'")
+    print(main[["player","condition","model","low","high","roc_auc","pr_auc_ap","balanced_accuracy","recall_high"]]
+          .to_string(index=False),flush=True)

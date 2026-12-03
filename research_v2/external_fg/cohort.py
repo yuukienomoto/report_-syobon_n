@@ -84,7 +84,7 @@ def remote_index(url):
         return set(archive_index(z))
 
 
-def header(z, member):
+def header(z, member, player=PLAYER):
     with z.open(member) as raw:
         magic = raw.read(2)
         raw.seek(0)
@@ -95,8 +95,8 @@ def header(z, member):
                 go = int(node.attrib["type"])
             if node.tag == "UN" and "dan" in node.attrib:
                 names = [unquote(node.attrib[f"n{i}"]) for i in range(4)]
-                require(go is not None and names.count(PLAYER) == 1, "Player/GO mismatch")
-                seat = names.index(PLAYER)
+                require(go is not None and names.count(player) == 1, "Player/GO mismatch")
+                seat = names.index(player)
                 dan = int(node.attrib["dan"].split(",")[seat])
                 require(0 <= dan <= 20, "Invalid dan")
                 return go, seat, dan

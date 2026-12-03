@@ -30,7 +30,7 @@ def digest(obj):
     return hashlib.sha256(json.dumps(obj, sort_keys=True).encode()).hexdigest()
 
 
-def replay(task):
+def replay(task, player=PLAYER):
     archive, cache, sig, row = task
     gid, member, seat, dan = row
     key = digest([sig, gid, member, seat, dan])
@@ -41,7 +41,7 @@ def replay(task):
         return saved["counts"]
     with ZipFile(archive) as z:
         raw = z.read(member)
-    args = (raw, PLAYER, seat, dan, gid, False)
+    args = (raw, player, seat, dan, gid, False)
     b = baseline(*args)
     require(b["rules_verified"], "Unverified GO profile")
     b = b["features"]
