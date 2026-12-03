@@ -4,11 +4,15 @@ from zipfile import ZipFile
 
 import numpy as np
 import pandas as pd
-from lightgbm import LGBMClassifier
+from lightgbm import Booster, LGBMClassifier
 from population import CONDS, PLAYERS, csv, require
 from models import PARAMS, metrics
 from selection_fg import choose_g, select_statistics, usable_columns
 from training import NAMES, train
+from selection import choose, rank_features
+from cohort import member_bytes
+
+EXTRA = "E_top10_none"
 
 
 def keys(meta):
@@ -42,11 +46,14 @@ def score(y,p,reason):
 
 def fit_fold(tr,x,den,base,cols,kinds):
     if tr.label.nunique()!=2:
-        return {name:(None,[],"single training class") for name in NAMES}
+        return {name:(None,[],"single training class") for name in (*NAMES,EXTRA)}
     stats,*_=select_statistics(tr,x,den,kinds)
+    e_stats,_=rank_features(x[base],den[base],tr.label,kinds)
+    choices=[base,cols,choose_g(stats,"G2",10),choose(e_stats,10)]
     result={}
-    for name,candidates in zip(NAMES,(base,cols,choose_g(stats,"G2",10))):
-        used,_=usable_columns(x,candidates)
+    for name,candidates in zip((*NAMES,EXTRA),choices):
+        # E uses its selected list directly, as in study_e.execute.
+        used=candidates if name==EXTRA else usable_columns(x,candidates)[0]
         if used:
             model=LGBMClassifier(**PARAMS,class_weight=None).fit(x[used],tr.label).booster_
             result[name]=model,used,""
@@ -68,6 +75,15 @@ def verify_ref(ref,fold,model,x,p):
 def evaluate(files,tables,values,base,cols,kinds,work,write_csv):
     ref_models,_=train(files)  # also verifies reference selections and historical probabilities
     ref={(f,m):b for f,m,b in ref_models}
+    with ZipFile(files["model_e"]) as z:
+        old_e=csv(z,"predictions.csv").query("width==10 and model==@EXTRA")
+        for fold in (2,3):
+            stem=f"w10_fold{fold}_{EXTRA}"
+            saved=Booster(model_str=member_bytes(z,stem+".txt").decode())
+            settings=json.loads(member_bytes(z,stem+".json"))
+            require(settings["features"]==saved.feature_name() and settings["parameters"]==PARAMS and
+                    settings["threshold"]==.5 and settings["class_weight"] is None,"Prior E settings changed")
+            ref[fold,EXTRA]=saved
     with ZipFile(files["folds"]) as z:
         boundaries=csv(z,"fold_audit.csv").query("width==10").sort_values("fold")
         prior_members=csv(z,"fold_membership.csv").query("width==10")
@@ -113,6 +129,12 @@ def evaluate(files,tables,values,base,cols,kinds,work,write_csv):
                         require(np.isfinite(p).all() and ((p>=0)&(p<=1)).all(),"Invalid probabilities")
                     if c=="baseline":
                         verify_ref(ref,fold,name,design,p)
+                        if n==30 and name==EXTRA and p is not None:
+                            old=prior_members[(prior_members.fold==fold)&prior_members.role.eq("validation")]
+                            by_ids={tuple(json.loads(r.ids)):r.window_id for r in old.itertuples()}
+                            expected=old_e[old_e.fold==fold].set_index("window_id").loc[[by_ids[k] for k in meta.ids]]
+                            require(np.array_equal(y,expected.label) and np.allclose(
+                                p,expected.probability,rtol=0,atol=1e-12),"Historical E probabilities changed")
                     if p is not None:
                         probs.extend(dict(n=n,condition=c,fold=fold,model=name,ids=json.dumps(ids),
                                           label=int(label),probability=float(prob))
